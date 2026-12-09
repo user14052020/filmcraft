@@ -3616,3 +3616,31 @@
 
 	Independent iPhone HDR fork, based on FilmCraft by the ArtCraft team and contributors.	Versión independiente para iPhone HDR, basada en FilmCraft del equipo ArtCraft y sus colaboradores.
 	Upstream community on Discord	Comunidad del proyecto original en Discord
+
+	SDR for Social Media – Match Source	SDR para redes sociales – igual que el origen
+	Color Output	Color de salida
+	SDR (Rec. 709)	SDR (Rec. 709)
+	HDR is tone mapped to SDR. Dolby Vision is disabled for this export.	El HDR se convierte a SDR con mapeo de tonos. Dolby Vision se desactiva para esta exportación.
+	Main (8-bit, SDR)	Main (8 bits, SDR)
+
+	Local Speech Cleanup	Limpieza local de voz
+	Cleanup tool	Herramienta de limpieza
+	Cleanup tools folder (empty = default)	Carpeta de herramientas de limpieza (vacío = predeterminada)
+	Apply cleanup in Essential Sound. Cleaned audio is used for playback, export and transcription; original files are kept.	Aplica la limpieza en Sonido esencial. El audio limpio se usa en la reproducción, exportación y transcripción; se conservan los originales.
+	DeepFilterNet — noise removal	DeepFilterNet — eliminación de ruido
+	Resemble Enhance — noise removal	Resemble Enhance — eliminación de ruido
+	Resemble Enhance — restore speech	Resemble Enhance — restauración de voz
+	Cleans each selected source in full, including every timeline use. Original files are kept.	Limpia cada fuente seleccionada completa y todos sus usos en la línea de tiempo. Se conservan los archivos originales.
+	Install the local cleanup tools first; see the build instructions.	Instala primero las herramientas locales de limpieza; consulta las instrucciones de compilación.
+	Clean Speech	Limpiar voz
+	Restore Original Audio	Restaurar audio original
+	Apply Cleaned Audio	Aplicar audio limpio
+	Cleaned: {name} ({tool})	Limpio: {name} ({tool})
+	Cleaning audio in the background. Apply the result when ready.	Limpiando audio en segundo plano. Aplica el resultado cuando esté listo.
+	Cleaned audio applied to playback, export and transcription.	Audio limpio aplicado a la reproducción, exportación y transcripción.
+	Original audio restored.	Audio original restaurado.
+	Audio Type and Effects	Tipo de audio y efectos
+	Cleaned audio is active	El audio limpio ya está activo
+	When cleanup finishes, click Apply Cleaned Audio. Choosing an audio type is optional.	Al terminar la limpieza, pulsa «Aplicar audio limpio». Elegir un tipo de audio es opcional.
+	Cleanup is ready. Apply it to use the cleaned audio.	La limpieza está lista. Aplícala para usar el audio limpio.
+	Cleaning audio	Limpiando audio

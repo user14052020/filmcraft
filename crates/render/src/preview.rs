@@ -248,6 +248,12 @@ pub fn audio_segments(project: &Project, seq_id: ItemId) -> Vec<AudioSegment> {
     let any_solo = seq.audio_tracks.iter().any(|t| t.solo);
     let mut global = Fnv128::new();
     global.json(&(HASH_VERSION, "audio", sr, seq.master_volume_db, &seq.master_effects, &seq.master_mixer, any_solo));
+    // Cleanup lives outside MediaClip and also affects sources inside nested sequences.
+    // Include the source replacements in audio hashes so old rendered sound is never reused
+    // after Apply, Restore, Undo or Redo. Video-only preview hashes remain unchanged.
+    if !project.audio_cleanups.is_empty() {
+        global.json(&("audioCleanups", &project.audio_cleanups));
+    }
     for (ti, tr) in seq.audio_tracks.iter().enumerate() {
         global.json(&(ti, tr.muted, tr.solo, tr.volume_db, tr.pan, tr.channels, &tr.effects, &tr.mixer));
     }

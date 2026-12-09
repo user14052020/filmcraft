@@ -528,12 +528,10 @@ impl ColorSignal {
     pub fn kr_kb(&self) -> (f32, f32) {
         if self.matrix == 9 { (0.2627, 0.0593) } else { (0.2126, 0.0722) }
     }
-    /// Sample-entry boxes: `colr` (nclx for MP4, nclc for MOV) plus `mdcv`/`clli` for PQ
-    /// (mastering display BT.2020/D65, 1000/0.0001 cd/m²; MaxCLL/MaxFALL 0 = unknown).
+    /// Sample-entry boxes: explicit SDR/HDR `colr` (nclx for MP4, nclc for MOV) plus
+    /// `mdcv`/`clli` for PQ (mastering display BT.2020/D65, 1000/0.0001 cd/m²;
+    /// MaxCLL/MaxFALL 0 = unknown). SDR must not retain HDR-only container metadata.
     pub fn apply_to(&self, e: &mut SampleEntry, mov: bool) {
-        if !self.is_hdr() {
-            return;
-        }
         if let Some(v) = e.video.as_mut() {
             let (p, t, m) = (self.primaries as u16, self.transfer as u16, self.matrix as u16);
             v.color = Some(if mov {
@@ -544,6 +542,13 @@ impl ColorSignal {
             if let Some((md, cll)) = self.static_metadata() {
                 v.mastering_display = Some(md);
                 v.content_light = Some(cll);
+            } else {
+                v.mastering_display = None;
+                v.content_light = None;
+            }
+            if !self.is_hdr() {
+                v.dolby_vision = None;
+                v.ambient_viewing_environment = None;
             }
         }
     }

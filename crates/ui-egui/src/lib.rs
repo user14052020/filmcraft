@@ -363,6 +363,8 @@ pub struct FilmcraftApp {
     pub shortcut_editor: panels::shortcuts_dialog::EditorState,
     pub toast: Option<(String, f64)>,
     pub tl: panels::timeline::TlState,
+    /// Snapshot whose source cleanup references the cached waveforms represent.
+    cleanup_snapshot: Option<Arc<filmcraft_project::Project>>,
     pub(crate) transcript_cache: panels::transcript_cache::TranscriptCache,
     /// Commands from outside the UI (native menu bar), invoked on the UI thread.
     pub command_inbox: Option<Receiver<String>>,
@@ -603,6 +605,7 @@ impl FilmcraftApp {
             toast: None,
             graphics_notice: None,
             tl: Default::default(),
+            cleanup_snapshot: None,
             transcript_cache: Default::default(),
             command_inbox: None,
             v_down: false,
@@ -646,6 +649,14 @@ impl FilmcraftApp {
             self.tl.reset_media_caches();
             // the new frame server needs the Memory settings
             self.applied_prefs = None;
+        }
+        if self.cleanup_snapshot.as_ref().is_none_or(|previous| !Arc::ptr_eq(previous, &self.session.project)) {
+            if self.cleanup_snapshot.as_ref().is_some_and(|previous| previous.audio_cleanups != self.session.project.audio_cleanups) {
+                // Replace the maps: an older waveform worker then finishes into its old cache.
+                // Snapshot comparison covers commands, project loads and Undo/Redo alike.
+                self.tl.reset_media_caches();
+            }
+            self.cleanup_snapshot = Some(self.session.project.clone());
         }
     }
 
@@ -1846,7 +1857,13 @@ impl FilmcraftApp {
         let p = ui.painter();
         p.rect_filled(bar, 3.0, t.separator);
         p.rect_filled(egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * f, bar.height())), 3.0, t.accent);
-        let verb = if job.label.starts_with("Rendering") { crate::i18n::t(&job.label).to_string() } else { tl!("Exporting").to_string() };
+        let verb = if job.label.starts_with("Speech Cleanup") {
+            tl!("Cleaning audio").to_string()
+        } else if job.label.starts_with("Rendering") {
+            crate::i18n::t(&job.label).to_string()
+        } else {
+            tl!("Exporting").to_string()
+        };
         p.text(
             egui::pos2(bar.min.x - 8.0, sb.center().y),
             egui::Align2::RIGHT_CENTER,

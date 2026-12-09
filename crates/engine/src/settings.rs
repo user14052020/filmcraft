@@ -636,6 +636,10 @@ pub struct MediaAnalysisPrefs {
     pub default_language: String,
     /// Speech model (`transcript.models`).
     pub whisper_model: String,
+    /// Preferred local speech-cleanup tool (applied explicitly in Essential Sound).
+    pub cleanup_backend: String,
+    /// Optional external cleanup installation; empty = <data dir>/audio-cleanup.
+    pub cleanup_tools_dir: String,
 }
 
 impl Default for MediaAnalysisPrefs {
@@ -649,6 +653,8 @@ impl Default for MediaAnalysisPrefs {
             language_auto_detect: false,
             default_language: "en".into(),
             whisper_model: filmcraft_speech::models::DEFAULT_MODEL.into(),
+            cleanup_backend: "deepfilternet".into(),
+            cleanup_tools_dir: String::new(),
         }
     }
 }
@@ -950,6 +956,11 @@ const ANALYSIS_CACHE: &[(&str, &str)] = &[("mediaCache", "In the Media Cache"), 
 const TRANSCRIBE_SCOPE: &[(&str, &str)] =
     &[("sequenceClips", "Auto-transcribe only clips in sequences"), ("allImported", "Auto-transcribe all imported clips")];
 const SPEAKERS: &[(&str, &str)] = &[("on", "Label speakers"), ("off", "Don't label speakers")];
+const CLEANUP_TOOLS: &[(&str, &str)] = &[
+    ("deepfilternet", "DeepFilterNet — noise removal"),
+    ("resemble-denoise", "Resemble Enhance — noise removal"),
+    ("resemble-enhance", "Resemble Enhance — restore speech"),
+];
 const LANGUAGES: &[(&str, &str)] = &[
     ("en", "English"),
     ("es", "Spanish"),
@@ -1248,6 +1259,14 @@ static CATEGORIES: &[Category] = &[
                     b("mediaAnalysis.languageAutoDetect", "Enable language auto-detection", true),
                     f("mediaAnalysis.defaultLanguage", "Default language", Kind::Choice(LANGUAGES), true),
                     f("mediaAnalysis.whisperModel", "Speech model", Kind::Choice(MODELS), true),
+                ],
+            ),
+            Row::Group(
+                "Local Speech Cleanup",
+                &[
+                    f("mediaAnalysis.cleanupBackend", "Cleanup tool", Kind::Choice(CLEANUP_TOOLS), true),
+                    f("mediaAnalysis.cleanupToolsDir", "Cleanup tools folder (empty = default)", Kind::Path, true),
+                    Row::Note("Apply cleanup in Essential Sound. Cleaned audio is used for playback, export and transcription; original files are kept."),
                 ],
             ),
         ],

@@ -316,6 +316,10 @@ pub fn format_clock(t: Tick, sep: char) -> String {
 /// Build a caption track from a document. Ids are allocated with `alloc`.
 pub fn track_from_document(doc: &Document, id: TrackId, name: &str, format: CaptionFormat, alloc: &mut dyn FnMut() -> u64) -> CaptionTrack {
     let mut t = CaptionTrack::new(id, name.to_string(), format);
+    // Keep explicit cue positions from an imported document ahead of new-track defaults.
+    if doc.cues.iter().any(|c| c.settings.split_whitespace().any(|setting| setting.starts_with("line:"))) {
+        t.style.position_y = None;
+    }
     t.vtt_blocks = doc.blocks.clone();
     t.captions = doc
         .cues

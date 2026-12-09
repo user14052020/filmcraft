@@ -91,6 +91,7 @@ pub struct CaptionStyle {
     pub anchor: CaptionAnchor,
     /// Vertical travel inside the safe caption area: 0 top, 50 middle, 100 bottom.
     /// None preserves the legacy anchor and imported WebVTT cue placement.
+    #[serde(default)]
     pub position_y: Option<f32>,
     /// Distance from the anchored frame edge, as a fraction of the frame height.
     pub margin: f32,
@@ -116,13 +117,13 @@ impl Default for CaptionStyle {
         Self {
             font: "Roboto".into(),
             font_style: "Black Italic".into(),
-            size: 54.0,
+            size: 30.0,
             color: [255, 255, 255, 255],
             background: false,
             background_color: [0, 0, 0, 191],
             align: CaptionAlign::Center,
             anchor: CaptionAnchor::Bottom,
-            position_y: None,
+            position_y: Some(70.0),
             margin: 0.08,
             line_spacing: 1.25,
             outline: 3.0,

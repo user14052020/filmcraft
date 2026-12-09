@@ -599,6 +599,7 @@ fn is_removable(p: &Project, id: ItemId) -> bool {
 fn remove_items(p: &mut Project, ids: &[ItemId]) {
     for i in ids {
         p.items.remove(i);
+        p.audio_cleanups.remove(i);
         p.root.remove_item(*i);
     }
 }
@@ -931,7 +932,7 @@ fn consolidate_duplicates(s: &mut Session, _: &Value) -> Result<Value> {
         if let ItemKind::Media(m) = &it.kind {
             // same file (or generator), interpretation and streams
             let shape = (m.info.video.is_some(), m.info.has_audio(), m.info.duration);
-            let key = serde_json::to_string(&(&m.media, &m.interpret, m.offline, shape)).unwrap_or_default();
+            let key = serde_json::to_string(&(&m.media, &m.interpret, m.offline, shape, s.project.audio_cleanups.get(&it.id))).unwrap_or_default();
             groups.entry(key).or_default().push(it.id);
         }
     }
@@ -1594,6 +1595,9 @@ fn breakout_to_mono(s: &mut Session, p: &Value) -> Result<Value> {
                 mm.markers.clear();
                 mm.proxy = None;
                 let id = pr.add_item(&format!("{} {suffix}", it.name), it.label, ItemKind::Media(mm), bin);
+                if let Some(clean) = pr.audio_cleanups.get(i).cloned() {
+                    pr.audio_cleanups.insert(id, clean);
+                }
                 made.push(id);
             }
         }

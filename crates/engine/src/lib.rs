@@ -18,6 +18,7 @@ pub mod color;
 pub mod commands;
 pub mod demo;
 pub mod essential_sound;
+pub mod audio_cleanup;
 pub mod export_tools;
 pub mod graphic_templates;
 pub mod graphics;
@@ -421,6 +422,8 @@ pub struct Session {
     pub offline: relink::OfflineState,
     /// Proxy / ingest / project-manager jobs whose results still have to be applied to the project.
     pub media_jobs: Vec<proxies::PendingJob>,
+    /// Completed speech-cleanup files await an explicit, undoable Apply command.
+    pub audio_cleanup_jobs: Vec<audio_cleanup::PendingCleanup>,
     /// Mask tracking jobs whose keyframes are still being written.
     pub mask_jobs: Vec<masks::PendingTrack>,
     /// Scene Edit Detection jobs whose results are applied when they finish.
@@ -527,6 +530,7 @@ impl Session {
             shortcuts: shortcuts::Shortcuts::new(),
             offline: Default::default(),
             media_jobs: Vec::new(),
+            audio_cleanup_jobs: Vec::new(),
             mask_jobs: Vec::new(),
             scene_jobs: Vec::new(),
             presets: Default::default(),

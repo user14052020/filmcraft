@@ -1,13 +1,45 @@
-FilmCraft 0.7.2-iphone-hdr.10 — local iPhone HDR / Dolby Vision changes
+FilmCraft 0.7.2-iphone-hdr.14 — local iPhone HDR / Dolby Vision changes
 
 Prepare external fonts on a new checkout (downloads fonts, does not build):
   bash packaging/macos/prepare-iphone-fonts.sh
-Build on an Apple-silicon Mac:
+Build a standalone app on an Apple-silicon Mac:
   bash packaging/macos/build-iphone-hdr.sh
+Output: dist/release/FilmCraft-iPhone-HDR.app with default output paths.
 Build and replace the installed app (previous app moves to Trash):
   bash packaging/macos/build-iphone-hdr.sh --install
+This installs only /Applications/FilmCraft.app; it does not create an additional
+dist/release/FilmCraft-iPhone-HDR.app. Run without --install for that standalone app.
+Prepare optional local speech-cleanup tools (native Python 3.10/3.11 required):
+  bash packaging/audio-cleanup/prepare.sh
+This downloads isolated dependencies/models; it does not build FilmCraft.
 
 Changes:
+- Cleanup UI keeps only the current applicable result per source, labels it with
+  source names and clearly marks applied cleanup. Stale/replaced jobs no longer
+  leave duplicate Apply buttons; the status bar labels cleanup as cleanup.
+- Optional local DeepFilterNet and Resemble Enhance speech cleanup in Essential Sound.
+  Creates a separate cleaned WAV from the full original source; Apply makes it
+  the audio for playback, export and subsequent Whisper transcription, without
+  changing video or source files. Restore Original Audio and Undo are supported.
+  Reprocessing starts from the original; background jobs support cancellation.
+  External tools/models need separate user-run preparation (packaging/audio-cleanup).
+  The native .14 build was previously built and installed on the owner's Mac;
+  both model loaders and FilmCraft tool readiness were checked. No user media
+  was processed during that setup; cleanup quality was not evaluated.
+- New caption tracks default to size 30 and vertical position 70%, including
+  captions generated from transcripts. Saved styles retain their values;
+  legacy projects and explicit imported WebVTT cue positions keep their placement.
+- Explicit SDR (Rec. 709) export control and a Web & Social preset:
+  SDR for Social Media - Match Source. The preset also appears in Quick Export
+  and the queue: H.264 High, MP4, 8-bit, AAC 320 kbps, original sequence size/rate,
+  adaptive 0.35 bits/pixel/frame (about 21.8 Mbps at 1080x1920/30), hardware Auto.
+  Uses the existing HDR-to-SDR BT.2390/gamut transform before SDR caption burn-in.
+  SDR disables Dolby Vision, survives codec changes and appears in the summary.
+  The container explicitly signals SDR Rec.709 1/1/1, including hardware H.264;
+  SDR sample entries discard HDR-only static, Dolby Vision and ambient metadata.
+  HDR sequence settings and initial HDR presets are retained. This is a new
+  encoded SDR delivery copy, not a lossless HDR copy. SDR export correctness
+  and appearance on social services have not been independently validated.
 - Publication: independent fork identity replaces upstream trademark artwork;
   source/issues links point to user14052020/filmcraft. Upstream copyright remains.
 - A pinned, SHA-256-verified preparation script installs Roboto into the external
@@ -102,9 +134,11 @@ Limits:
 - Edited video is encoded again; the export is not a bit-identical copy.
 - HDR float composition currently uses the CPU and may be slower than SDR.
 - Compare/channel views remain SDR, as do PNG screenshots.
-- Earlier HDR components were compiled during development. The Dolby Vision
-  portrait and caption changes and the complete merged app have not been compiled or
-  tested, at the user's request.
+- Native version 0.7.2-iphone-hdr.14 was previously built and installed. Model
+  loading and cleanup-tool readiness were checked; this does not establish
+  cleanup quality on user recordings or correctness of every feature.
+- No new builds, tests or export validation were run for the December 5 preparation
+  and December 9, 2026 source publication.
 
 The original video files, projects, preferences and downloaded speech models
 are not modified by the build/install script.

@@ -1,0 +1,7 @@
+# External CPU tools only. These dependencies are not linked into FilmCraft.
+numpy==1.26.4
+torch==2.5.1
+torchaudio==2.5.1
+deepfilternet==0.5.6
+deepfilterlib==0.5.6
+soundfile==0.12.1

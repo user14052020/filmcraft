@@ -1225,6 +1225,19 @@ impl Default for ProjectSettings {
     }
 }
 
+/// A reversible, source-level replacement of a media item's audio. The picture and the
+/// original file are untouched. Paths refer to generated project media, retained for undo.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AudioCleanup {
+    pub path: String,
+    pub backend: String,
+    /// Reject a replacement after relinking the item to different media.
+    pub source_key: String,
+    pub frames: u64,
+    pub channels: u32,
+    pub sample_rate: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub name: String,
@@ -1241,6 +1254,9 @@ pub struct Project {
     /// are media time. Shared (`Arc`) so undo snapshots don't copy them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub transcripts: BTreeMap<ItemId, std::sync::Arc<Transcript>>,
+    /// Optional cleaned source audio used by playback, export and transcription alike.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub audio_cleanups: BTreeMap<ItemId, AudioCleanup>,
     /// Search bins (File ▸ New ▸ Search Bin): saved Find queries listed in the Project panel.
     /// Schema v11.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1349,6 +1365,7 @@ impl Project {
             next_id: 1,
             luts: Vec::new(),
             transcripts: BTreeMap::new(),
+            audio_cleanups: BTreeMap::new(),
             search_bins: Vec::new(),
             source_graphics: BTreeMap::new(),
             narrations: BTreeMap::new(),

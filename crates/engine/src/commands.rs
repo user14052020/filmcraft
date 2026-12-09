@@ -1828,6 +1828,9 @@ fn build() -> Vec<CommandSpec> {
                 for id in sel {
                     if let Some(it) = p.item(id).cloned() {
                         let nid = p.add_item(&format!("{} Copy", it.name), it.label, it.kind.clone(), None);
+                        if let Some(clean) = p.audio_cleanups.get(&id).cloned() {
+                            p.audio_cleanups.insert(nid, clean);
+                        }
                         out.push(nid);
                     }
                 }
@@ -3485,6 +3488,7 @@ fn build() -> Vec<CommandSpec> {
     v.extend(crate::mixer::commands());
     v.extend(crate::multicam::commands());
     v.extend(crate::essential_sound::commands());
+    v.extend(crate::audio_cleanup::commands());
     v.extend(crate::color::commands());
     v.extend(crate::graphics::commands());
     v.extend(crate::graphic_templates::commands());

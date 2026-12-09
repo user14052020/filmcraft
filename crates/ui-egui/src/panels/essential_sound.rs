@@ -32,6 +32,8 @@ struct Ctx<'a> {
     auto: &'a mut crate::automation::Registry,
     actions: Actions,
     clips: Vec<u64>,
+    cleanup: Value,
+    cleanup_backend: String,
 }
 
 impl Ctx<'_> {
@@ -53,7 +55,13 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         app.session.active_sequence().map(|seq| clip_ids.iter().filter_map(|c| seq.find_item(*c).map(|(_, i)| i.clone())).collect()).unwrap_or_default();
     let presets = filmcraft_engine::essential_sound::presets(&app.session);
     let tab = if app.ui.essential_sound_tab == "Browse" { "Browse" } else { "Edit" };
-    let mut cx = Ctx { t, auto: &mut app.auto, actions: Vec::new(), clips: clip_ids.iter().map(|c| c.0).collect() };
+    let clips: Vec<u64> = clip_ids.iter().map(|c| c.0).collect();
+    let cleanup = match app.session.execute("audioCleanup.inspect", json!({"clips": clips})) {
+        Ok(v) => v,
+        Err(e) => json!({"error": e.to_string()}),
+    };
+    let cleanup_backend = app.session.prefs.media_analysis.cleanup_backend.clone();
+    let mut cx = Ctx { t, auto: &mut app.auto, actions: Vec::new(), clips, cleanup, cleanup_backend };
     let painter = ui.painter().clone();
     painter.rect_filled(rect, 0.0, t.panel_bg);
     // ---- Browse | Edit
@@ -98,8 +106,12 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
             }
             continue;
         }
-        if let Err(e) = app.session.execute(&cmd, p) {
-            app.ui.status = e.to_string();
+        match app.session.execute(&cmd, p) {
+            Err(e) => app.ui.status = e.to_string(),
+            Ok(_) if cmd == "audioCleanup.process" => app.ui.status = tl!("Cleaning audio in the background. Apply the result when ready.").into(),
+            Ok(_) if cmd == "audioCleanup.apply" => app.ui.status = tl!("Cleaned audio applied to playback, export and transcription.").into(),
+            Ok(_) if cmd == "audioCleanup.restore" => app.ui.status = tl!("Original audio restored.").into(),
+            Ok(_) => {}
         }
     }
 }
@@ -145,13 +157,13 @@ fn browse(ui: &mut egui::Ui, cx: &mut Ctx, rect: Rect, presets: &[es::Preset], i
 
 fn edit(ui: &mut egui::Ui, cx: &mut Ctx, rect: Rect, items: &[TrackItem], presets: &[es::Preset], collapsed: Vec<String>, expanded: Vec<String>) {
     let t = cx.t;
-    if items.is_empty() {
-        crate::dock::placeholder(ui, rect, &t, tl!("Select audio clips to edit them here"));
-        return;
-    }
     let mut kinds: Vec<Option<AudioType>> = items.iter().map(|i| i.essential.as_ref().map(|e| e.kind)).collect();
     kinds.dedup();
-    let title = if items.len() > 1 { tl!("Multiple Clips Selected").to_string() } else { items[0].name.clone() };
+    let title = if items.len() > 1 {
+        tl!("Multiple Clips Selected").to_string()
+    } else {
+        items.first().map(|i| i.name.clone()).unwrap_or_else(|| tl!("Local Speech Cleanup").into())
+    };
     let body = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - FOOTER_H));
     let mut child =
         ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(body.min + vec2(PAD, 2.0), body.max - vec2(PAD - 2.0, 2.0))).id_salt("es-edit"));
@@ -160,6 +172,12 @@ fn edit(ui: &mut egui::Ui, cx: &mut Ctx, rect: Rect, items: &[TrackItem], preset
         ui.set_max_width(ui.available_width() - 10.0);
         ui.label(egui::RichText::new(&title).font(Tokens::semibold(14.0)).color(t.text));
         ui.add_space(6.0);
+        cleanup_section(ui, cx);
+        if items.is_empty() {
+            ui.label(egui::RichText::new(tl!("Select audio clips to edit them here")).color(t.text_dim));
+            return;
+        }
+        ui.label(egui::RichText::new(tl!("Audio Type and Effects")).strong());
         match (&kinds[..], &typed) {
             ([Some(_)], Some(st)) => typed_body(ui, cx, st, items, presets, &collapsed, &expanded),
             _ => {
@@ -189,7 +207,117 @@ fn edit(ui: &mut egui::Ui, cx: &mut Ctx, rect: Rect, items: &[TrackItem], preset
         }
         ui.add_space(24.0);
     });
-    footer(ui, cx, Rect::from_min_max(pos2(rect.min.x, rect.max.y - FOOTER_H), rect.max), typed.as_ref());
+    if !items.is_empty() {
+        footer(ui, cx, Rect::from_min_max(pos2(rect.min.x, rect.max.y - FOOTER_H), rect.max), typed.as_ref());
+    }
+}
+
+fn cleanup_section(ui: &mut egui::Ui, cx: &mut Ctx) {
+    ui.label(egui::RichText::new(tl!("Local Speech Cleanup")).strong());
+    let tools = [
+        ("deepfilternet", tl!("DeepFilterNet — noise removal")),
+        ("resemble-denoise", tl!("Resemble Enhance — noise removal")),
+        ("resemble-enhance", tl!("Resemble Enhance — restore speech")),
+    ];
+    let selected = tools.iter().find(|(id, _)| *id == cx.cleanup_backend).map(|(_, name)| *name).unwrap_or(tools[0].1);
+    let r = egui::ComboBox::from_id_salt("audioCleanup.backend").selected_text(selected).width(ui.available_width()).show_ui(ui, |ui| {
+        for (id, label) in tools {
+            let r = ui.selectable_label(cx.cleanup_backend == id, label);
+            cx.auto.add(&format!("audioCleanup.backend.{id}"), r.rect, label);
+            if r.clicked() {
+                cx.cleanup_backend = id.into();
+                cx.actions.push(("prefs.set".into(), json!({"key": "mediaAnalysis.cleanupBackend", "value": id})));
+            }
+        }
+    });
+    cx.auto.add("audioCleanup.backend", r.response.rect, selected);
+    ui.label(egui::RichText::new(tl!("Cleans each selected source in full, including every timeline use. Original files are kept.")).size(11.5).color(cx.t.text_dim));
+    let ready = cx.cleanup["toolsReady"].as_bool().unwrap_or(false);
+    if !ready {
+        ui.label(egui::RichText::new(tl!("Install the local cleanup tools first; see the build instructions.")).size(11.5).color(cx.t.text_dim));
+    }
+    if let Some(error) = cx.cleanup["error"].as_str() {
+        ui.label(egui::RichText::new(error).color(cx.t.danger));
+    }
+    let has_cleaned = cx.cleanup["items"].as_array().is_some_and(|items| items.iter().any(|item| item["enabled"].as_bool().unwrap_or(false)));
+    if has_cleaned {
+        ui.label(egui::RichText::new(tl!("Cleaned audio is active")).strong().color(cx.t.accent));
+        if let Some(items) = cx.cleanup["items"].as_array() {
+            for item in items.iter().filter(|item| item["enabled"].as_bool().unwrap_or(false)) {
+                let name = item["name"].as_str().unwrap_or("");
+                let backend = item["backend"].as_str().unwrap_or("");
+                let tool = tools.iter().find(|(id, _)| *id == backend).map(|(_, name)| *name).unwrap_or(backend);
+                ui.label(egui::RichText::new(tlf!("Cleaned: {name} ({tool})", name, tool)).size(11.5).color(cx.t.text));
+            }
+        }
+        ui.label(egui::RichText::new(tl!("Cleaned audio applied to playback, export and transcription.")).size(11.5).color(cx.t.text_dim));
+    }
+    let jobs = cx.cleanup["jobs"].as_array().cloned().unwrap_or_default();
+    let running = jobs.iter().any(|job| !job["finished"].as_bool().unwrap_or(false));
+    ui.horizontal_wrapped(|ui| {
+        let r = ui.add_enabled(!cx.clips.is_empty() && ready && !running, egui::Button::new(tl!("Clean Speech")));
+        cx.auto.add("audioCleanup.process", r.rect, "Clean Speech");
+        if r.clicked() {
+            cx.run("audioCleanup.process", json!({"backend": cx.cleanup_backend}));
+        }
+        let r = ui.add_enabled(has_cleaned, egui::Button::new(tl!("Restore Original Audio")));
+        cx.auto.add("audioCleanup.restore", r.rect, "Restore Original Audio");
+        if r.clicked() {
+            cx.run("audioCleanup.restore", json!({}));
+        }
+    });
+    ui.label(egui::RichText::new(tl!("When cleanup finishes, click Apply Cleaned Audio. Choosing an audio type is optional.")).size(11.5).color(cx.t.text_dim));
+    for job in jobs.iter().rev().filter(|job| {
+        !job["applied"].as_bool().unwrap_or(false)
+            && !job["superseded"].as_bool().unwrap_or(false)
+            && !job["stale"].as_bool().unwrap_or(false)
+    }).take(8) {
+        let Some(id) = job["job"].as_u64() else { continue };
+        let finished = job["finished"].as_bool().unwrap_or(false);
+        let applicable = job["applicable"].as_bool().unwrap_or(false);
+        let error = job["error"].as_str().filter(|e| !e.is_empty());
+        ui.separator();
+        let backend = job["backend"].as_str().unwrap_or("");
+        let tool = tools.iter().find(|(id, _)| *id == backend).map(|(_, name)| *name).unwrap_or(backend);
+        ui.label(egui::RichText::new(tool).strong());
+        let affected = if applicable { &job["applicableItems"] } else { &job["items"] };
+        if let Some(items) = affected.as_array() {
+            for item in items {
+                if let Some(name) = item["name"].as_str() {
+                    ui.label(egui::RichText::new(name).color(cx.t.text));
+                }
+            }
+        }
+        if let Some(e) = error {
+            ui.label(egui::RichText::new(e).color(cx.t.danger));
+        } else if finished && applicable {
+            ui.label(egui::RichText::new(tl!("Cleanup is ready. Apply it to use the cleaned audio.")).color(cx.t.text));
+            let r = ui.add(
+                egui::Button::new(egui::RichText::new(tl!("Apply Cleaned Audio")).strong().color(Color32::WHITE))
+                    .fill(cx.t.accent)
+                    .min_size(vec2(ui.available_width(), 32.0)),
+            );
+            cx.auto.add(&format!("audioCleanup.job.{id}.apply"), r.rect, "Apply Cleaned Audio");
+            if r.clicked() {
+                cx.run("audioCleanup.apply", json!({"job": id}));
+            }
+        } else if finished {
+            if let Some(reason) = job["reason"].as_str().filter(|reason| !reason.is_empty()) {
+                ui.label(egui::RichText::new(reason).color(cx.t.text_dim));
+            }
+        } else {
+            let progress = job["progress"].as_f64().filter(|n| n.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+            ui.add(egui::ProgressBar::new(progress).text(job["status"].as_str().unwrap_or("")));
+            let r = ui.button(tl!("Cancel"));
+            cx.auto.add(&format!("audioCleanup.job.{id}.cancel"), r.rect, "Cancel");
+            if r.clicked() {
+                cx.run("jobs.cancel", json!({"job": id}));
+            }
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        }
+    }
+    ui.separator();
+    ui.add_space(6.0);
 }
 
 #[allow(clippy::too_many_arguments)]

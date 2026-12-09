@@ -784,6 +784,7 @@ pub fn project_subset(p: &Project, keep: &BTreeSet<ItemId>) -> Project {
     out.items.retain(|id, _| keep.contains(id));
     prune(&mut out.root, keep);
     out.transcripts.retain(|id, _| keep.contains(id));
+    out.audio_cleanups.retain(|id, _| keep.contains(id));
     out.narrations.retain(|id, _| keep.contains(id));
     out.search_bins.clear();
     out

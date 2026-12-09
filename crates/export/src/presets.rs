@@ -40,6 +40,9 @@ pub const HDR_HEVC_PRESET: &str = "Match Source – HDR HEVC 10-bit";
 /// HLG-compatible Dolby Vision, with dynamic metadata generated for the finished edit.
 pub const DOLBY_VISION_PRESET: &str = "Match Source – Dolby Vision 8.4 HEVC 10-bit";
 
+/// Tone-map HDR for SDR players without changing the sequence's size or frame rate.
+pub const SDR_SOCIAL_PRESET: &str = "SDR for Social Media – Match Source";
+
 fn h264(size: Option<(u32, u32)>, kbps: u32, max_kbps: u32) -> ExportSettings {
     ExportSettings {
         format: Format::H264,
@@ -126,6 +129,18 @@ pub fn builtin_presets() -> Vec<ExportPreset> {
         ),
         p("Match Source – Adaptive Medium Bitrate", ms, "H.264 at the sequence's frame size and rate; 0.1 bits per pixel", adaptive(0.1)),
         p("Match Source – Adaptive Low Bitrate", ms, "H.264 at the sequence's frame size and rate; 0.05 bits per pixel", adaptive(0.05)),
+        p(
+            SDR_SOCIAL_PRESET,
+            web,
+            "SDR Rec. 709 with HDR tone mapping, H.264 MP4, source frame size and rate, adaptive high bitrate and AAC 320 kbps",
+            ExportSettings {
+                sdr: true,
+                hardware_encoding: crate::HardwareEncoding::Auto,
+                render_at_max_depth: true,
+                max_render_quality: true,
+                ..adaptive(0.35)
+            },
+        ),
         p("High Quality 1080p HD", web, "H.264 1920×1080, VBR 1 pass, 20 Mbps target, AAC 320 kbps", h264(Some((1920, 1080)), 20_000, 24_000)),
         p("High Quality 2160p 4K", web, "H.264 3840×2160, VBR 1 pass, 60 Mbps target, AAC 320 kbps", h264(Some((3840, 2160)), 60_000, 72_000)),
         p("YouTube 1080p Full HD", web, "H.264 1920×1080 for video sharing sites, VBR 1 pass, 16 Mbps", h264(Some((1920, 1080)), 16_000, 20_000)),

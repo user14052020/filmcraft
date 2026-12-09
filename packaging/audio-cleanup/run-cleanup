@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Invoke only the prepared local environment; never install or download on a cleanup job.
+set -euo pipefail
+TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKEND=""
+ARGS=("$@")
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --backend)
+      [ "$#" -ge 2 ] || { echo 'Missing cleanup backend.' >&2; exit 2; }
+      BACKEND="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+case "$BACKEND" in
+  deepfilternet) ENV_NAME=deepfilternet ;;
+  resemble-denoise|resemble-enhance) ENV_NAME=resemble ;;
+  *) echo 'Choose deepfilternet, resemble-denoise or resemble-enhance.' >&2; exit 2 ;;
+esac
+PYTHON="$TOOLS_ROOT/venvs/$ENV_NAME/bin/python"
+if [ ! -x "$PYTHON" ]; then
+  echo 'Audio cleanup is not prepared. Run bash packaging/audio-cleanup/prepare.sh from the FilmCraft source folder.' >&2
+  exit 1
+fi
+export PYTHONNOUSERSITE=1
+export DS_ACCELERATOR=cpu
+export CUDA_VISIBLE_DEVICES=""
+export MPLBACKEND=Agg
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+exec "$PYTHON" "$TOOLS_ROOT/cleanup.py" "${ARGS[@]}"

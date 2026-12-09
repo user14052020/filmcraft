@@ -270,7 +270,9 @@ impl VideoEncoder for HardwareEncoder {
         match (c.profile.codec(), self.vt.parameter_sets()) {
             (VtCodec::H264, p) => {
                 let (sps, pps) = p.map(|p| (p.sps, p.pps)).unwrap_or_default();
-                SampleEntry::avc(AvcConfig::new(sps, pps, 4), w, h)
+                let mut entry = SampleEntry::avc(AvcConfig::new(sps, pps, 4), w, h);
+                self.signal.apply_to(&mut entry, false);
+                entry
             }
             // `encode` refuses to go on without a usable record, so a stream that got this far has one
             (VtCodec::Hevc, p) => {

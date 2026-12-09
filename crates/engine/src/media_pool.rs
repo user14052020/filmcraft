@@ -47,6 +47,7 @@ pub struct MediaPool {
     /// item → (reference key, source)
     sources: RwLock<HashMap<ItemId, (String, SharedSource)>>,
     proxies: RwLock<HashMap<ItemId, (String, SharedSource)>>,
+    clean_audio: RwLock<HashMap<String, SharedSource>>,
     offline: Arc<RwLock<HashMap<ItemId, OfflineStatus>>>,
     use_proxies: AtomicBool,
     /// Per item: video frames that failed in a row in the monitors (see [`Self::monitor_source`]).
@@ -61,6 +62,7 @@ impl Default for MediaPool {
         Self {
             sources: RwLock::new(HashMap::new()),
             proxies: RwLock::new(HashMap::new()),
+            clean_audio: RwLock::new(HashMap::new()),
             offline: Arc::new(RwLock::new(HashMap::new())),
             use_proxies: AtomicBool::new(false),
             failures: Arc::default(),
@@ -82,6 +84,12 @@ pub fn media_key(m: &MediaClip) -> String {
         MediaRef::File { path } => format!("file:{path}"),
         MediaRef::Generator(g) => format!("generator:{g:?}"),
     }
+}
+
+/// Identity of the audio we cleaned. Proxy, video interpretation and clip edits do not change
+/// it; relinking to another original does. Kept with the generated WAV in the project.
+pub fn cleanup_source_key(m: &MediaClip) -> String {
+    format!("{:?}|{:?}|{:?}|{:?}", m.media, m.info.duration, m.info.audio_streams, m.identity)
 }
 
 /// Open the image sequence that `first` (a numbered still) starts: its frames from that number to
@@ -170,6 +178,7 @@ impl MediaPool {
     pub fn remove(&self, item: ItemId) {
         self.sources.write().unwrap_or_else(|e| e.into_inner()).remove(&item);
         self.proxies.write().unwrap_or_else(|e| e.into_inner()).remove(&item);
+        self.clean_audio.write().unwrap_or_else(|e| e.into_inner()).clear();
         self.offline.write().unwrap_or_else(|e| e.into_inner()).remove(&item);
     }
 
@@ -177,6 +186,7 @@ impl MediaPool {
     pub fn clear(&self) {
         self.sources.write().unwrap_or_else(|e| e.into_inner()).clear();
         self.proxies.write().unwrap_or_else(|e| e.into_inner()).clear();
+        self.clean_audio.write().unwrap_or_else(|e| e.into_inner()).clear();
         self.offline.write().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
@@ -245,12 +255,62 @@ impl MediaPool {
 
     /// Resolve (and cache) the source for a project item, using proxies when they are enabled.
     pub fn source_for(&self, p: &Project, item: ItemId, services: &dyn Services) -> Option<SharedSource> {
-        self.resolve(p, item, services, self.use_proxies())
+        let source = self.resolve(p, item, services, self.use_proxies())?;
+        Some(self.with_cleaned_audio(p, item, source, services))
     }
 
     /// Resolve the full-resolution source for an item (never a proxy).
     pub fn full_res_source(&self, p: &Project, item: ItemId, services: &dyn Services) -> Option<SharedSource> {
+        let source = self.resolve(p, item, services, false)?;
+        Some(self.with_cleaned_audio(p, item, source, services))
+    }
+
+    /// The unmodified original, used when generating a replacement so cleanup never stacks.
+    pub fn original_source(&self, p: &Project, item: ItemId, services: &dyn Services) -> Option<SharedSource> {
         self.resolve(p, item, services, false)
+    }
+
+    fn with_cleaned_audio(&self, p: &Project, item: ItemId, source: SharedSource, services: &dyn Services) -> SharedSource {
+        let Some((item, media, _)) = p.resolve_media(item) else { return source };
+        let Some(clean) = p.audio_cleanups.get(&item) else {
+            // Undo/Redo changes the project snapshot without reopening an unchanged original.
+            let mut offline = self.offline.write().unwrap_or_else(|e| e.into_inner());
+            if offline.get(&item).is_some_and(|status| status.error.starts_with("Cleaned audio")) { offline.remove(&item); }
+            return source;
+        };
+        let cached = self.clean_audio.read().unwrap_or_else(|e| e.into_inner()).get(&clean.path).cloned();
+        let replacement = if media.offline {
+            Err("original media was made offline".to_string())
+        } else if clean.source_key != cleanup_source_key(media) {
+            Err("original media changed; restore original audio and clean it again".to_string())
+        } else if clean.sample_rate != 48_000 || !(1..=8).contains(&clean.channels) || clean.frames == 0 || clean.frames > 48_000 * 21_600
+            || media.info.audio_streams.len() != 1 || !media.info.audio().is_some_and(|a| a.channels == clean.channels)
+            || media.info.duration.to_units_floor(48_000) != clean.frames as i64
+        {
+            Err("invalid cleaned-audio metadata; restore original audio and clean it again".to_string())
+        } else if let Some(cached) = cached {
+            Ok(cached)
+        } else {
+            self.open_file(&clean.path, services).map_err(|e| e.to_string()).and_then(|audio| {
+                let valid = audio.info().audio_streams.len() == 1
+                    && audio.info().audio().is_some_and(|a| a.sample_rate == clean.sample_rate && a.channels == clean.channels)
+                    && audio.info().duration.to_units_floor(i64::from(clean.sample_rate)) == clean.frames as i64;
+                if !valid {
+                    return Err("cleaned WAV does not match the original audio duration or channels".to_string());
+                }
+                let mut cache = self.clean_audio.write().unwrap_or_else(|e| e.into_inner());
+                if cache.len() >= 32 { cache.clear(); }
+                cache.insert(clean.path.clone(), audio.clone());
+                Ok(audio)
+            })
+        };
+        if let Err(error) = &replacement {
+            self.set_offline(item, OfflineReason::Unreadable, &clean.path, &format!("Cleaned audio unavailable: {error}"));
+        } else {
+            let mut offline = self.offline.write().unwrap_or_else(|e| e.into_inner());
+            if offline.get(&item).is_some_and(|status| status.error.starts_with("Cleaned audio")) { offline.remove(&item); }
+        }
+        Arc::new(CleanedAudioSource { picture: source, audio: replacement, item, path: clean.path.clone(), offline: self.offline.clone() })
     }
 
     fn resolve(&self, p: &Project, item: ItemId, services: &dyn Services, proxies: bool) -> Option<SharedSource> {
@@ -349,6 +409,38 @@ impl MediaPool {
     /// A provider that always reads full-resolution media (export).
     pub fn full_res_provider(self: &Arc<Self>, project: Arc<Project>, services: Arc<dyn Services>) -> PoolProvider {
         PoolProvider { pool: self.clone(), project, services, full_res: true, used: None }
+    }
+}
+
+/// The original picture (or its proxy) and a replacement WAV use the same source clock.
+/// A missing or damaged replacement is an explicit media error, never an unnoticed switch
+/// back to noisy audio. The pool's offline report also surfaces it to export callers.
+struct CleanedAudioSource {
+    picture: SharedSource,
+    audio: std::result::Result<SharedSource, String>,
+    item: ItemId,
+    path: String,
+    offline: Arc<RwLock<HashMap<ItemId, OfflineStatus>>>,
+}
+
+impl MediaSource for CleanedAudioSource {
+    fn info(&self) -> &MediaInfo { self.picture.info() }
+
+    fn video_frame(&self, request: FrameRequest) -> filmcraft_media::Result<Arc<VideoFrame>> {
+        self.picture.video_frame(request)
+    }
+
+    fn audio(&self, start: i64, frames: usize, sample_rate: u32) -> filmcraft_media::Result<AudioBuffer> {
+        let result = match &self.audio {
+            Ok(audio) => audio.audio(start, frames, sample_rate),
+            Err(error) => Err(MediaError::Offline(format!("Cleaned audio {}: {error}", self.path))),
+        };
+        if let Err(error) = &result {
+            self.offline.write().unwrap_or_else(|e| e.into_inner()).insert(self.item, OfflineStatus {
+                reason: OfflineReason::Unreadable, path: self.path.clone(), error: format!("Cleaned audio unavailable: {error}"),
+            });
+        }
+        result
     }
 }
 

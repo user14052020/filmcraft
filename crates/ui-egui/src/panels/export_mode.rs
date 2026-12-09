@@ -168,7 +168,7 @@ pub(crate) fn sync_sequence(app: &mut FilmcraftApp) {
     let Some(seq) = app.session.state.active_sequence else { return };
     let has_captions = app.session.active_sequence().is_some_and(|q| !q.caption_tracks.is_empty());
     // Choose the sequence's HDR/SDR default on first opening its Export view. Subsequent draws
-    // must preserve an explicit plain-HLG preset selection or a disabled Dolby Vision checkbox.
+    // must preserve explicit SDR / plain-HLG selections or a disabled Dolby Vision checkbox.
     let preferred = filmcraft_engine::export_tools::default_preset(&app.session);
     let ex = &app.ui.export;
     let untouched = matches!(ex.preset.as_str(), DEFAULT_PRESET | HDR_HEVC_PRESET | DOLBY_VISION_PRESET)
@@ -568,12 +568,13 @@ fn settings_column(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
             if let Some(i) = combo(ui, &mut reg, "export.format", ex.settings.format.label(), &labels, ui.available_width() - 4.0) {
                 let f = Format::ALL[i];
                 if f != ex.settings.format {
-                    // Keep geometry and the explicit caption choice when changing the encoder.
+                    // Keep explicit SDR output and caption choices when changing the encoder.
                     let keep = ex.settings.clone();
                     ex.settings = ExportSettings {
                         format: f,
                         frame_size: keep.frame_size,
                         frame_rate: keep.frame_rate,
+                        sdr: keep.sdr,
                         burn_captions: keep.burn_captions,
                         caption_sidecar: keep.caption_sidecar,
                         effects: keep.effects,
@@ -679,6 +680,14 @@ fn settings_column(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
 }
 
 fn video_section(ui: &mut egui::Ui, reg: &mut Reg, s: &mut ExportSettings, t: &Tokens, seq_w: u32, seq_h: u32, seq_hdr: bool) {
+    row(ui, t, tl!("Color Output"), |ui| {
+        if check(ui, reg, "export.video.sdr", &mut s.sdr, tl!("SDR (Rec. 709)")) && s.sdr {
+            s.dolby_vision = false;
+        }
+    });
+    if s.sdr && seq_hdr {
+        ui.label(egui::RichText::new(tl!("HDR is tone mapped to SDR. Dolby Vision is disabled for this export.")).size(11.5).color(t.text_dim));
+    }
     // frame size
     let mut match_size = s.frame_size.is_none();
     row(ui, t, tl!("Frame Size"), |ui| {
@@ -753,11 +762,15 @@ fn video_section(ui: &mut egui::Ui, reg: &mut Reg, s: &mut ExportSettings, t: &T
                         }
                     });
                     // the hardware encoder writes Main (8-bit 4:2:0), or Main 10 for HDR sequences where it can; level chosen by the encoder
-                    let label = match (s.dolby_vision, filmcraft_engine::export::hdr_available(Format::Hevc), seq_hdr && !s.sdr) {
-                        (true, _, _) => tl!("Main 10, Dolby Vision 8.4 (HLG)"),
-                        (false, true, true) => tl!("Main 10 (10-bit, HDR)"),
-                        (false, true, false) => tl!("Main (8-bit; Main 10 for HDR sequences)"),
-                        (false, false, _) => tl!("Main (8-bit)"),
+                    let label = if s.sdr {
+                        tl!("Main (8-bit, SDR)")
+                    } else {
+                        match (s.dolby_vision, filmcraft_engine::export::hdr_available(Format::Hevc), seq_hdr) {
+                            (true, _, _) => tl!("Main 10, Dolby Vision 8.4 (HLG)"),
+                            (false, true, true) => tl!("Main 10 (10-bit, HDR)"),
+                            (false, true, false) => tl!("Main (8-bit; Main 10 for HDR sequences)"),
+                            (false, false, _) => tl!("Main (8-bit)"),
+                        }
                     };
                     row(ui, t, tl!("Profile"), |ui| ui.label(label));
                     row(ui, t, tl!("Encoder"), |ui| ui.label(tl!("Hardware (H.265 has no software encoder)")));

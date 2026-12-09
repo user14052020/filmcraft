@@ -493,6 +493,11 @@ pub fn merge_into(target: &mut Project, fragment: Imported, bin: Option<BinId>) 
     let mut root = frag.root;
     remap_bin(&mut root, &items, target);
     target.items.extend(new_items);
+    for (old, clean) in frag.audio_cleanups {
+        if let Some(id) = items.get(&old) {
+            target.audio_cleanups.insert(*id, clean);
+        }
+    }
     let dest = match bin.and_then(|b| target.root.find_bin_mut(b)) {
         Some(b) => b,
         None => &mut target.root,

@@ -77,6 +77,8 @@ struct Work {
     /// Consolidate: the media range to write; None = copy the file.
     range: Option<TimeRange>,
     proxy: Option<(String, String)>,
+    /// Collect: preserve the reversible cleaned audio next to the copied original.
+    cleanup: Option<(String, String)>,
 }
 
 /// Plan, estimate and (unless `dryRun`) run the Project Manager.
@@ -127,6 +129,7 @@ pub fn run(s: &mut Session, p: &Value) -> Result<Value> {
             proj.root.remove_item(i);
         }
     }
+    proj.audio_cleanups.retain(|id, _| proj.items.contains_key(id));
     // ---- work list and estimate
     let mut work = Vec::new();
     let mut taken: Vec<String> = Vec::new();
@@ -171,7 +174,26 @@ pub fn run(s: &mut Session, p: &Value) -> Result<Value> {
             }
             _ => None,
         };
-        work.push(Work { item: id, src_path: path.clone(), out, range, proxy });
+        let cleanup = if let Some(clean) = proj.audio_cleanups.get(&id) {
+            if clean.source_key != crate::media_pool::cleanup_source_key(&m) {
+                return Err(EngineError::Other(format!("{}: original media changed; restore original audio or clean it again before collecting", path)));
+            }
+            let size = s.services.file_size(&clean.path)
+                .map_err(|e| EngineError::Other(format!("cleaned audio {}: {e}", clean.path)))?;
+            original_bytes = original_bytes.saturating_add(size);
+            if transcode {
+                // full_res_source supplies cleaned samples to the transcode itself.
+                None
+            } else {
+                let to = unique_path(&dest_dir.join("Cleaned Audio"), &stem, "-cleaned", "wav", &taken).to_string_lossy().into_owned();
+                taken.push(to.clone());
+                result_bytes = result_bytes.saturating_add(size);
+                Some((clean.path.clone(), to))
+            }
+        } else {
+            None
+        };
+        work.push(Work { item: id, src_path: path.clone(), out, range, proxy, cleanup });
     }
     let previews = s.path.as_deref().map(crate::previews::dir_for_project).filter(|d| include_previews && d.is_dir());
     if let Some(d) = &previews {
@@ -181,7 +203,9 @@ pub fn run(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let files: Vec<Value> = work
         .iter()
-        .map(|w| json!({"item": w.item.0, "from": w.src_path, "to": w.out, "trim": w.range.map(|r| json!({"start": r.start.0, "end": r.end().0}))}))
+        .map(|w| json!({"item": w.item.0, "from": w.src_path, "to": w.out,
+            "cleanup": w.cleanup.as_ref().map(|(from, to)| json!({"from": from, "to": to})),
+            "trim": w.range.map(|r| json!({"start": r.start.0, "end": r.end().0}))}))
         .collect();
     let summary = json!({
         "project": project_path,
@@ -298,6 +322,13 @@ fn execute(
                 .and_then(|_| std::fs::copy(from, to))
                 .map_err(|e| format!("copying {from}: {e}"))?;
         }
+        if let Some((from, to)) = &w.cleanup {
+            let dir = Path::new(to).parent().ok_or("cleaned audio has no destination folder")?;
+            let copied = std::fs::create_dir_all(dir)
+                .and_then(|_| std::fs::copy(from, to))
+                .map_err(|e| format!("copying cleaned audio {from}: {e}"))?;
+            bytes = bytes.saturating_add(copied);
+        }
         let identity = crate::relink::identity_of(services, &w.out).ok();
         if let Some(mm) = proj.item_mut(w.item).and_then(|i| i.as_media_mut()) {
             mm.media = MediaRef::File { path: w.out.clone() };
@@ -307,6 +338,18 @@ fn execute(
                 (Some((_, to)), None) => Some(MediaRef::File { path: to.clone() }),
                 _ => None,
             };
+        }
+        if w.range.is_some() {
+            // The trimmed output already contains the cleaned audio. Keeping the original
+            // source-level WAV here would replace it with the wrong (untrimmed) time range.
+            proj.audio_cleanups.remove(&w.item);
+        } else if let Some((_, to)) = &w.cleanup {
+            let key = proj.item(w.item).and_then(|i| i.as_media()).map(crate::media_pool::cleanup_source_key)
+                .ok_or("copied cleaned-audio source vanished")?;
+            if let Some(clean) = proj.audio_cleanups.get_mut(&w.item) {
+                clean.path = to.clone();
+                clean.source_key = key;
+            }
         }
     }
     if let Some((from, to)) = previews {

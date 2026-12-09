@@ -121,7 +121,7 @@ fn render_caption_with_white(c: &Caption, style: &CaptionStyle, w: usize, h: usi
         return None;
     }
     let scale = h as f32 / 1080.0;
-    let px = (bounded(style.size, 54.0, 4.0, 400.0) * scale).max(4.0);
+    let px = (bounded(style.size, 30.0, 4.0, 400.0) * scale).max(4.0);
     let max_w = w as f32 * 0.9;
     let ts = caption_style(style, px);
     let mut lines: Vec<String> = Vec::new();

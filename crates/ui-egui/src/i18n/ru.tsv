@@ -385,3 +385,31 @@
 
 	Independent iPhone HDR fork, based on FilmCraft by the ArtCraft team and contributors.	Независимая версия для iPhone HDR на основе FilmCraft команды ArtCraft и участников проекта.
 	Upstream community on Discord	Сообщество исходного проекта в Discord
+
+	SDR for Social Media – Match Source	SDR для соцсетей — размер и частота исходника
+	Color Output	Цвет на выходе
+	SDR (Rec. 709)	SDR (Rec. 709)
+	HDR is tone mapped to SDR. Dolby Vision is disabled for this export.	Яркость и цвета HDR преобразуются в SDR. Dolby Vision отключён для этого экспорта.
+	Main (8-bit, SDR)	Main (8 бит, SDR)
+
+	Local Speech Cleanup	Локальная очистка речи
+	Cleanup tool	Инструмент очистки
+	Cleanup tools folder (empty = default)	Папка инструментов очистки (пусто = стандартная)
+	Apply cleanup in Essential Sound. Cleaned audio is used for playback, export and transcription; original files are kept.	Применяйте очистку в Essential Sound. Очищенный звук используется при воспроизведении, экспорте и распознавании; исходные файлы сохраняются.
+	DeepFilterNet — noise removal	DeepFilterNet — удаление шума
+	Resemble Enhance — noise removal	Resemble Enhance — удаление шума
+	Resemble Enhance — restore speech	Resemble Enhance — восстановление речи
+	Cleans each selected source in full, including every timeline use. Original files are kept.	Очищает каждый выбранный исходник целиком и все его фрагменты на таймлайне. Исходные файлы сохраняются.
+	Install the local cleanup tools first; see the build instructions.	Сначала установите локальные инструменты очистки по инструкции к сборке.
+	Clean Speech	Очистить речь
+	Restore Original Audio	Вернуть исходный звук
+	Apply Cleaned Audio	Применить очищенный звук
+	Cleaned: {name} ({tool})	Очищено: {name} ({tool})
+	Cleaning audio in the background. Apply the result when ready.	Звук очищается в фоне. Примените результат после завершения.
+	Cleaned audio applied to playback, export and transcription.	Очищенный звук применяется при воспроизведении, экспорте и распознавании.
+	Original audio restored.	Исходный звук восстановлен.
+	Audio Type and Effects	Тип аудио и эффекты
+	Cleaned audio is active	Очищенный звук уже применяется
+	When cleanup finishes, click Apply Cleaned Audio. Choosing an audio type is optional.	После очистки нажмите «Применить очищенный звук». Выбирать тип аудио необязательно.
+	Cleanup is ready. Apply it to use the cleaned audio.	Очистка завершена. Нажмите кнопку ниже, чтобы использовать очищенный звук.
+	Cleaning audio	Очистка звука

@@ -600,7 +600,7 @@ impl ExportSettings {
                 Format::Hevc => {
                     let profile = if self.dolby_vision {
                         "HEVC Main 10, Dolby Vision Profile 8.4 (HLG)"
-                    } else if crate::hdr_available(Format::Hevc) {
+                    } else if !self.sdr && crate::hdr_available(Format::Hevc) {
                         "HEVC Main / Main 10 for HDR"
                     } else {
                         "HEVC Main"
@@ -643,6 +643,9 @@ impl ExportSettings {
                     }
                 }
                 _ => {}
+            }
+            if self.sdr {
+                v += ", SDR (Rec. 709)";
             }
             v
         };
